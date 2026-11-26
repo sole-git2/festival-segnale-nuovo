@@ -45,100 +45,119 @@
     </div>
   </footer>
 
-  <script>
-    const griglia = document.querySelector("#event-grid");
-    const stato = document.querySelector("#stato-eventi");
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<script>
+  const griglia = document.querySelector("#event-grid");
+  const stato = document.querySelector("#stato-eventi");
 
-    function creaElemento(tag, testo, classe) {
-      const elemento = document.createElement(tag);
-      if (testo !== undefined) elemento.textContent = testo;
-      if (classe) elemento.className = classe;
-      return elemento;
-    }
+  const URL_EVENTI =
+    "https://docs.google.com/spreadsheets/d/e/2PACX-1vTEhOy_JgnojRDa61ciZ98imiWkyUl-4dxZ8od5-K9YGjZg5x3DFfkoA2IhIOxjS5cs9-FQGAE364FQ/pub?gid=1943891933&single=true&output=csv";
+  const URL_SEDI =
+    "https://docs.google.com/spreadsheets/d/e/2PACX-1vTEhOy_JgnojRDa61ciZ98imiWkyUl-4dxZ8od5-K9YGjZg5x3DFfkoA2IhIOxjS5cs9-FQGAE364FQ/pub?gid=834909307&single=true&output=csv";
 
-    function formattaData(data) {
-      const [anno, mese, giorno] = data.split("-").map(Number);
-      const dataLocale = new Date(anno, mese - 1, giorno);
-      const formattata = new Intl.DateTimeFormat("it-IT", {
-        weekday: "long",
-        day: "numeric",
-        month: "long"
-      }).format(dataLocale);
-
-      return formattata.charAt(0).toLocaleUpperCase("it-IT") + formattata.slice(1);
-    }
-
-    function creaScheda(evento, sediPerId) {
-      const scheda = document.createElement("article");
-      scheda.className = "event-card";
-
-      const immagine = document.createElement("img");
-      immagine.src = evento.immagine;
-      immagine.alt = evento.immagine_alt;
-      immagine.width = 900;
-      immagine.height = 600;
-
-      const corpo = document.createElement("div");
-      corpo.className = "event-body";
-
-      corpo.append(
-        creaElemento(
-          "p",
-          `${formattaData(evento.data)} · ${evento.orario} · ${evento.categoria}`,
-          "event-meta"
-        ),
-        creaElemento("h3", evento.titolo),
-        creaElemento("p", evento.descrizione)
-      );
-
-      const sede = sediPerId.get(evento.sede_id);
-      const luogo = creaElemento("p", undefined, "event-place");
-      const etichetta = document.createElement("strong");
-      etichetta.textContent = "Sede:";
-      luogo.append(etichetta, ` ${sede ? sede.nome : "Sede da definire"}`);
-
-      corpo.append(luogo);
-      scheda.append(immagine, corpo);
-      return scheda;
-    }
-
-    async function caricaEventi() {
-      try {
-        const [rispostaEventi, rispostaSedi] = await Promise.all([
-          fetch("dati/eventi.json"),
-          fetch("dati/sedi.json")
-        ]);
-
-        if (!rispostaEventi.ok || !rispostaSedi.ok) {
-          throw new Error("Non è stato possibile leggere uno dei file JSON.");
+  function caricaCSV(url) {
+    return new Promise((resolve, reject) => {
+      Papa.parse(url, {
+        download: true,
+        header: true,
+        dynamicTyping: false,
+        skipEmptyLines: true,
+        complete(risultato) {
+          if (risultato.errors.length > 0) {
+            reject(new Error("Errore durante la lettura di un file CSV."));
+            return;
+          }
+          resolve(risultato.data);
+        },
+        error(errore) {
+          reject(errore);
         }
+      });
+    });
+  }
 
-        const [eventi, sedi] = await Promise.all([
-          rispostaEventi.json(),
-          rispostaSedi.json()
-        ]);
+  function creaElemento(tag, testo, classe) {
+    const elemento = document.createElement(tag);
+    if (testo !== undefined) elemento.textContent = testo;
+    if (classe) elemento.className = classe;
+    return elemento;
+  }
 
-        if (!Array.isArray(eventi) || !Array.isArray(sedi)) {
-          throw new Error("Il contenuto dei file JSON non è valido.");
-        }
+  function formattaData(data) {
+    const [anno, mese, giorno] = data.split("-").map(Number);
+    const dataLocale = new Date(anno, mese - 1, giorno);
+    const formattata = new Intl.DateTimeFormat("it-IT", {
+      weekday: "long",
+      day: "numeric",
+      month: "long"
+    }).format(dataLocale);
 
-        if (eventi.length === 0) {
-          stato.textContent = "Non ci sono eventi da mostrare.";
-          return;
-        }
+    return formattata.charAt(0).toLocaleUpperCase("it-IT") + formattata.slice(1);
+  }
 
-        const sediPerId = new Map(sedi.map(sede => [sede.id, sede]));
-        const schede = eventi.map(evento => creaScheda(evento, sediPerId));
+  function creaScheda(evento, sediPerId) {
+    const scheda = document.createElement("article");
+    scheda.className = "event-card";
 
-        griglia.replaceChildren(...schede);
-        stato.textContent = "";
-      } catch (errore) {
-        console.error("Errore nel caricamento del programma:", errore);
-        stato.textContent = "Impossibile caricare gli eventi: controlla che i file JSON siano presenti e leggibili.";
+    const immagine = document.createElement("img");
+    immagine.src = evento.immagine;
+    immagine.alt = evento.immagine_alt;
+    immagine.width = 900;
+    immagine.height = 600;
+
+    const corpo = document.createElement("div");
+    corpo.className = "event-body";
+
+    corpo.append(
+      creaElemento(
+        "p",
+        `${formattaData(evento.data)} · ${evento.orario} · ${evento.categoria}`,
+        "event-meta"
+      ),
+      creaElemento("h3", evento.titolo),
+      creaElemento("p", evento.descrizione)
+    );
+
+    const sede = sediPerId.get(evento.sede_id);
+    const luogo = creaElemento("p", undefined, "event-place");
+    const etichetta = document.createElement("strong");
+    etichetta.textContent = "Sede:";
+    luogo.append(etichetta, ` ${sede ? sede.nome : "Sede da definire"}`);
+
+    corpo.append(luogo);
+    scheda.append(immagine, corpo);
+    return scheda;
+  }
+
+  async function caricaEventi() {
+    try {
+      const [eventi, sedi] = await Promise.all([
+        caricaCSV(URL_EVENTI),
+        caricaCSV(URL_SEDI)
+      ]);
+
+      if (!Array.isArray(eventi) || !Array.isArray(sedi)) {
+        throw new Error("Il contenuto dei file CSV non è valido.");
       }
-    }
 
-    caricaEventi();
-  </script>
+      if (eventi.length === 0) {
+        stato.textContent = "Non ci sono eventi da mostrare.";
+        return;
+      }
+
+      const sediPerId = new Map(sedi.map(sede => [sede.id, sede]));
+      const schede = eventi.map(evento => creaScheda(evento, sediPerId));
+
+      griglia.replaceChildren(...schede);
+      stato.textContent = "";
+    } catch (errore) {
+      console.error("Errore nel caricamento del programma:", errore);
+      stato.textContent =
+        "Impossibile caricare gli eventi: controlla che i file CSV siano presenti e leggibili.";
+    }
+  }
+
+  caricaEventi();
+</script>
 </body>
 </html>
