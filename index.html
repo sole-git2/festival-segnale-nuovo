@@ -46,8 +46,123 @@
       </ul>
       <p class="reading-text">Festival, sedi ed eventi sono inventati per questa esercitazione. Non rappresentano un evento reale.</p>
     </section>
+
+       <section class="content-section" aria-labelledby="titolo-notizie">
+      <p class="eyebrow">Torino oggi</p>
+      <h2 id="titolo-notizie">Notizie da Torino</h2>
+      <p id="stato-notizie" role="status" aria-live="polite">Caricamento delle notizie…</p>
+      <ul id="elenco-notizie" class="venues"></ul>
+      <p class="reading-text">
+        Notizie dal feed RSS di ANSA Piemonte. I contenuti appartengono ad ANSA.
+      </p>
+    </section>
   </main>
 
   <footer class="site-footer"><div class="container"><p>Segnale · Progetto didattico · Festival immaginario</p></div></footer>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script>
+    const URL_NOTIZIE =
+      "https://docs.google.com/spreadsheets/d/e/2PACX-1vTEhOy_JgnojRDa61ciZ98imiWkyUl-4dxZ8od5-K9YGjZg5x3DFfkoA2IhIOxjS5cs9-FQGAE364FQ/pub?gid=1963696530&single=true&output=csv";
+
+    const elencoNotizie = document.querySelector("#elenco-notizie");
+    const statoNotizie = document.querySelector("#stato-notizie");
+
+    function caricaNotizieCSV(url) {
+      return new Promise((resolve, reject) => {
+        Papa.parse(url, {
+          download: true,
+          header: true,
+          dynamicTyping: false,
+          skipEmptyLines: true,
+          complete(risultato) {
+            if (risultato.errors.length > 0) {
+              reject(new Error("Errore nella lettura del CSV."));
+              return;
+            }
+            resolve(risultato.data);
+          },
+          error(errore) {
+            reject(errore);
+          }
+        });
+      });
+    }
+
+    function trovaCampo(riga, nomiPossibili) {
+      const intestazioni = Object.keys(riga);
+      const intestazione = intestazioni.find(nome =>
+        nomiPossibili.includes(nome.trim().toLowerCase())
+      );
+      return intestazione ? riga[intestazione].trim() : "";
+    }
+
+    function formattaDataNotizia(valore) {
+      // Gestisce il formato YYYY-MM-DD evitando problemi di fuso orario.
+      const iso = valore.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const data = iso
+        ? new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]))
+        : new Date(valore);
+
+      if (Number.isNaN(data.getTime())) return valore;
+
+      return new Intl.DateTimeFormat("it-IT", {
+        day: "numeric",
+        month: "long",
+        year: "numeric"
+      }).format(data);
+    }
+
+    async function caricaNotizie() {
+      try {
+        const righe = await caricaNotizieCSV(URL_NOTIZIE);
+
+        const notizie = righe
+          .map(riga => ({
+            data: trovaCampo(riga, ["data", "date", "pubdate", "pub_date"]),
+            titolo: trovaCampo(riga, ["titolo", "title"]),
+            link: trovaCampo(riga, ["link", "url", "articolo"])
+          }))
+          .filter(notizia => notizia.data && notizia.titolo && notizia.link)
+          .slice(0, 5);
+
+        if (notizie.length === 0) {
+          throw new Error("Non sono state trovate notizie con data, titolo e link.");
+        }
+
+        for (const notizia of notizie) {
+          const elemento = document.createElement("li");
+          const data = document.createElement("p");
+          const link = document.createElement("a");
+
+          data.textContent = formattaDataNotizia(notizia.data);
+
+          const indirizzo = new URL(notizia.link);
+          if (indirizzo.protocol !== "https:" && indirizzo.protocol !== "http:") {
+            continue;
+          }
+
+          link.href = indirizzo.href;
+          link.textContent = notizia.titolo;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+
+          elemento.append(data, link);
+          elencoNotizie.append(elemento);
+        }
+
+        if (elencoNotizie.children.length === 0) {
+          throw new Error("I link delle notizie non sono validi.");
+        }
+
+        statoNotizie.textContent = "";
+      } catch (errore) {
+        console.error("Errore nel caricamento delle notizie:", errore);
+        statoNotizie.textContent =
+          "Impossibile caricare le notizie in questo momento.";
+      }
+    }
+
+    caricaNotizie();
+  </script>
 </body>
 </html>
